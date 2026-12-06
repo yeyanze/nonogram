@@ -19,36 +19,34 @@
     </header>
     <div class="home-body">
       <button id="btnContinue" class="continue" style="display:none"></button>
-      <div id="sizeTabs" class="tabs"></div>
+      <div id="sourceTabs" class="tabs source-tabs"></div>
+      <div id="sizeTabs" class="tabs sub-tabs"></div>
       <div id="levelGrid" class="level-grid"></div>
       <button id="btnMore" class="ghost more" style="display:none">加载更多</button>
+
+      <!-- 表情包来源（内联，与图标库共用主页容器） -->
+      <div id="stickerPane" style="display:none">
+        <div class="sticker-opt">
+          <label class="opt">预览
+            <select id="stickerPreviewSel" class="sel">
+              <option value="auto">自动（完成前原图 / 完成后缩略图）</option>
+              <option value="sticker">始终显示原表情包</option>
+              <option value="thumb">始终显示缩略图</option>
+            </select>
+          </label>
+          <span class="bar-credit">非商用同人使用 © 米哈游/HoYoverse</span>
+        </div>
+        <div id="stickerGrid" class="level-grid"></div>
+        <button id="btnStickerMore" class="ghost" style="display:none; margin: 12px auto 0;"></button>
+      </div>
+
+      <!-- 剪影图 / 开源关卡：暂无数据时的占位 -->
+      <div id="emptyPane" class="empty-pane" style="display:none"></div>
     </div>
     <footer class="home-foot">
       <button id="btnNext" class="ghost">下一个未完成</button>
       <button id="btnRandom">随机一局</button>
     </footer>
-  </section>
-
-  <!-- 表情包关卡（评估样张） -->
-  <section id="view-stickers" class="view">
-    <header class="bar">
-      <button id="btnStickersBack" class="ghost" aria-label="返回">‹</button>
-      <h1>表情包关卡 <small>评估样张</small></h1>
-      <span class="bar-credit">非商用同人使用 © 米哈游/HoYoverse</span>
-    </header>
-    <div class="home-body">
-      <div class="sticker-opt">
-        <label class="opt">预览
-          <select id="stickerPreviewSel" class="sel">
-            <option value="auto">自动（完成前原图 / 完成后缩略图）</option>
-            <option value="sticker">始终显示原表情包</option>
-            <option value="thumb">始终显示缩略图</option>
-          </select>
-        </label>
-      </div>
-      <div id="stickerGrid" class="level-grid"></div>
-      <button id="btnStickerMore" class="ghost" style="display:none; margin: 12px auto 0;"></button>
-    </div>
   </section>
 
   <!-- 游戏视图 -->

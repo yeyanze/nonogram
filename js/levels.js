@@ -7,7 +7,11 @@
 
   const iconPacks = {};          // size → pack（按需加载后的内存缓存）
   const stickerPacks = {};       // size → pack（表情包关卡，独立页面；计入统计与署名，主页列表不显示）
+  const silhouettePacks = {};    // size → pack（剪影关卡，独立来源 tab）
+  const openPacks = {};          // size → pack（开源数据集关卡，独立来源 tab）
   const STICKER_SIZES = [25];    // 表情包仅 25×25（15/20 与原作差距过大）
+  const SILHOUETTE_SIZES = [5, 10, 15, 20, 25];
+  const OPEN_SIZES = [5, 10, 15, 20];
   const SIZES = [5, 10, 15, 20, 25];
   const pendingPacks = {};       // 加载去重：'i10' / 's25' → Promise
   let flatCache = null;          // allLevels() 扁平缓存
@@ -70,8 +74,66 @@
     return pendingPacks[key];
   }
 
-  async function ensureStickers(size) {
-    if (stickerPacks[size]) return stickerPacks[size];
+  /** 开源数据集关卡（Nonobench，MIT / 谜题 CC BY 4.0）：独立来源 */
+  async function ensureOpenLevels(size) {
+    if (openPacks[size]) return openPacks[size];
+    const key = 'o' + size;
+    if (!pendingPacks[key]) {
+      pendingPacks[key] = (async () => {
+        if (!(NG.OPENLEVELS_JSON && NG.OPENLEVELS_JSON[size])) {
+          try { await loadScript('data/openlevels-' + size + '.jsonp.js'); } catch (e) { /* 未生成或缺失 */ }
+        }
+        let levels = (NG.OPENLEVELS_JSON && NG.OPENLEVELS_JSON[size] && NG.OPENLEVELS_JSON[size].levels) || null;
+        if (!levels) {
+          try {
+            const r = await fetch('data/openlevels-' + size + '.json');
+            if (r.ok) levels = (await r.json()).levels || [];
+          } catch (e) { /* 忽略 */ }
+        }
+        const pack = {
+          size,
+          levels: (levels || []).map((lv) => Object.assign({ size, difficulty: null }, lv)),
+        };
+        ratePack(pack.levels, size);
+        openPacks[size] = pack;
+        invalidateCaches();
+        return pack;
+      })();
+    }
+    return pendingPacks[key];
+  }
+
+  /** 剪影关卡包（SVG Silh CC0）：与图标库同结构，独立来源 */
+  async function ensureSilhouettes(size) {
+    if (silhouettePacks[size]) return silhouettePacks[size];
+    const key = 'l' + size;
+    if (!pendingPacks[key]) {
+      pendingPacks[key] = (async () => {
+        if (!(NG.SILHOUETTES_JSON && NG.SILHOUETTES_JSON[size])) {
+          try { await loadScript('data/silhouettes-' + size + '.jsonp.js'); } catch (e) { /* 未生成或缺失 */ }
+        }
+        let levels = (NG.SILHOUETTES_JSON && NG.SILHOUETTES_JSON[size] && NG.SILHOUETTES_JSON[size].levels) || null;
+        if (!levels) {
+          try {
+            const r = await fetch('data/silhouettes-' + size + '.json');
+            if (r.ok) levels = (await r.json()).levels || [];
+          } catch (e) { /* 忽略 */ }
+        }
+        const pack = {
+          size,
+          // 注入 size：剪影包内关卡本身不带 size，openLevel/drawThumb 都依赖它
+          levels: (levels || []).map((lv) => Object.assign({ size, difficulty: null }, lv)),
+        };
+        ratePack(pack.levels, size);
+        silhouettePacks[size] = pack;
+        invalidateCaches();
+        return pack;
+      })();
+    }
+    return pendingPacks[key];
+  }
+
+  async function ensureStickers(size) {    if (stickerPacks[size]) return stickerPacks[size];
     const key = 's' + size;
     if (!pendingPacks[key]) {
       pendingPacks[key] = (async () => {
@@ -121,11 +183,24 @@
     return pack ? pack.levels : [];
   }
 
+  function silhouetteBySize(size) {
+    const pack = silhouettePacks[size];
+    return pack ? pack.levels : [];
+  }
+
+  function openLevelsBySize(size) {
+    const pack = openPacks[size];
+    return pack ? pack.levels : [];
+  }
+
   /** 全量关卡扁平列表（缓存；包加载后失效重建） */
   function allLevels() {
     if (flatCache) return flatCache;
     const out = [];
-    const packs = allPacks().concat(STICKER_SIZES.map((s) => stickerPacks[s]).filter(Boolean));
+    const packs = allPacks()
+      .concat(STICKER_SIZES.map((s) => stickerPacks[s]).filter(Boolean))
+      .concat(SILHOUETTE_SIZES.map((s) => silhouettePacks[s]).filter(Boolean))
+      .concat(OPEN_SIZES.map((s) => openPacks[s]).filter(Boolean));
     for (const pack of packs) {
       for (const lv of pack.levels) {
         out.push(Object.assign({ size: pack.size }, lv, {
@@ -202,5 +277,5 @@
     return null;
   }
 
-  NG.levels = { allLevels, sizes, bySize, find, generate, generateAsync, ensureIcons, ensureStickers, stickerBySize, stickerSizes: STICKER_SIZES.slice() };
+  NG.levels = { allLevels, sizes, bySize, find, generate, generateAsync, ensureIcons, ensureStickers, ensureSilhouettes, ensureOpenLevels, stickerBySize, stickerSizes: STICKER_SIZES.slice(), silhouetteBySize, silhouetteSizes: SILHOUETTE_SIZES.slice(), openLevelsBySize, openLevelSizes: () => OPEN_SIZES.slice() };
 })();

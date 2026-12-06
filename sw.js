@@ -1,5 +1,5 @@
 /* sw.js — Service Worker：network-first（在线总是最新，离线回退缓存） */
-const CACHE = 'nonogram-v16';
+const CACHE = 'nonogram-v18';
 const ASSETS = [
   './',
   './index.html',
@@ -21,6 +21,15 @@ const ASSETS = [
   './data/icons-25.jsonp.js',
   './data/stickers-25.jsonp.js',
   './data/stickers-thumbs.js',
+  './data/silhouettes-5.jsonp.js',
+  './data/silhouettes-10.jsonp.js',
+  './data/silhouettes-15.jsonp.js',
+  './data/silhouettes-20.jsonp.js',
+  './data/silhouettes-25.jsonp.js',
+  './data/openlevels-5.jsonp.js',
+  './data/openlevels-10.jsonp.js',
+  './data/openlevels-15.jsonp.js',
+  './data/openlevels-20.jsonp.js',
   './icon.svg',
   './manifest.webmanifest',
     // sticker-thumbs: 192 张 webp 已打包为 base64 内嵌 data/stickers-thumbs.js

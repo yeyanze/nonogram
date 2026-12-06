@@ -20,7 +20,7 @@
   function onTheme() { NG.theme.refresh(); if (renderer) renderer.invalidateClues(); }
 
   /* ---------- 视图切换 ---------- */
-  const views = ['home', 'game', 'about', 'stats', 'stickers'];
+  const views = ['home', 'game', 'about', 'stats'];
   let curView = 'home';
   function show(name) {
     for (const v of views) $('#view-' + v).classList.toggle('active', v === name);
@@ -37,13 +37,65 @@
 
   /* ---------- 主页 ---------- */
   let curSize = null;
+  // 关卡来源（主 tab）；每个来源下若有棋盘规格区分，再渲染二级规格 tab
+  const SOURCES = [
+    { id: 'icons', label: '图标库' },
+    { id: 'stickers', label: '表情包' },
+    { id: 'silhouettes', label: '剪影图' },
+    { id: 'openlevels', label: '开源关卡' },
+  ];
+  const EMPTY_TEXT = {};
+  let curSource = 'icons';
   let homeToken = 0; // 防快速切 tab 的渲染竞态
   let homePager = null; // { ensure(idx), hideDone } 供「下一个未完成」滚动定位
+
   async function renderHome() {
-    const sizes = NG.levels.sizes();
+    const isIcons = curSource === 'icons';
+    const isSil = curSource === 'silhouettes';
+    const isOpen = curSource === 'openlevels';
+    const isStickers = curSource === 'stickers';
+    const sizes = isOpen ? NG.levels.openLevelSizes() : NG.levels.sizes();
     if (!curSize || !sizes.includes(curSize)) curSize = sizes[0];
     const token = ++homeToken;
-    // tabs 先渲染（不依赖数据）
+
+    // 一级：来源 tab
+    const srcTabs = $('#sourceTabs');
+    srcTabs.innerHTML = '';
+    for (const src of SOURCES) {
+      const b = document.createElement('button');
+      b.className = 'tab' + (src.id === curSource ? ' on' : '');
+      b.textContent = src.label;
+      b.addEventListener('click', () => {
+        if (curSource === src.id) return;
+        curSource = src.id;
+        renderHome();
+      });
+      srcTabs.appendChild(b);
+    }
+
+    // 各来源面板可见性
+    const hasGrid = isIcons || isSil || isOpen;
+    $('#sizeTabs').style.display = hasGrid ? '' : 'none';
+    $('#levelGrid').style.display = hasGrid ? '' : 'none';
+    if (!hasGrid) $('#btnMore').style.display = 'none';
+    $('#stickerPane').style.display = isStickers ? '' : 'none';
+    const empty = $('#emptyPane');
+    if (EMPTY_TEXT[curSource]) {
+      empty.style.display = '';
+      empty.textContent = EMPTY_TEXT[curSource];
+    } else empty.style.display = 'none';
+    // 底部「下一个未完成」只对有网格的来源有意义
+    $('#btnNext').style.display = hasGrid ? '' : 'none';
+
+    updateContinueBtn();
+    if (isStickers) {
+      homePager = null;
+      renderStickers();
+      return;
+    }
+    if (!hasGrid) { homePager = null; return; }
+
+    // 二级：棋盘规格 tab（图标库 / 剪影图）
     const tabs = $('#sizeTabs');
     tabs.innerHTML = '';
     for (const s of sizes) {
@@ -53,12 +105,6 @@
       b.addEventListener('click', () => { curSize = s; renderHome(); });
       tabs.appendChild(b);
     }
-    // 表情包入口：25×25 右侧独立页面（评估样张）
-    const stickerBtn = document.createElement('button');
-    stickerBtn.className = 'tab sticker';
-    stickerBtn.textContent = '表情包';
-    stickerBtn.addEventListener('click', () => { renderStickers(); show('stickers'); });
-    tabs.appendChild(stickerBtn);
     // 隐藏已完成开关
     const hideDone = !!NG.storage.data.settings.hideDone;
     const hideBtn = document.createElement('button');
@@ -69,14 +115,19 @@
       renderHome();
     });
     tabs.appendChild(hideBtn);
-    // 图标关卡按需加载：当前规格 + 继续上局所属规格
+    // 关卡按需加载：当前规格 + 继续上局所属规格
     const last = NG.storage.data.last;
     const lastSize = last ? Number((last.match(/\d+/) || [])[0]) : null;
-    const loads = [NG.levels.ensureIcons(curSize)];
-    if (lastSize && sizes.includes(lastSize)) loads.push(NG.levels.ensureIcons(lastSize));
+    const ensure = isIcons ? NG.levels.ensureIcons
+      : isSil ? NG.levels.ensureSilhouettes
+      : NG.levels.ensureOpenLevels;
+    const loads = [ensure(curSize)];
+    if (lastSize && sizes.includes(lastSize)) loads.push(ensure(lastSize));
     await Promise.all(loads);
-    if (token !== homeToken) return; // 已切换到其他规格，放弃本次渲染
-    const base = NG.levels.bySize(curSize);
+    if (token !== homeToken) return; // 已切换到其他规格/来源，放弃本次渲染
+    const base = isIcons ? NG.levels.bySize(curSize)
+      : isSil ? NG.levels.silhouetteBySize(curSize)
+      : NG.levels.openLevelsBySize(curSize);
     const all = hideDone
       ? base.filter((lv) => { const r = NG.storage.levelState(lv.id); return !(r && r.done); })
       : base;
@@ -114,7 +165,10 @@
       ensure(idx) { while (shown <= idx && shown < all.length) appendPage(); },
       hideDone,
     };
-    // 继续上局
+  }
+
+  /** 继续上局按钮（不依赖来源） */
+  function updateContinueBtn() {
     const cont = $('#btnContinue');
     const lastId = NG.storage.data.last;
     const lastLv = lastId && NG.levels.find(lastId);
@@ -201,7 +255,6 @@
     NG.storage.setSetting('stickerPreview', $('#stickerPreviewSel').value);
     renderStickers();
   });
-  $('#btnStickersBack').addEventListener('click', () => { renderHome(); show('home'); });
 
   /* ---------- 游戏控制器 ---------- */
   const renderer = NG.createRenderer($('#board'));
@@ -231,9 +284,15 @@
   // 只读调试句柄（控制台排查/自动化验证用；仅引用不劫持）
   NG.debug = { game, renderer, get mode() { return mode; } };
 
-  let backTarget = 'home'; // 游戏内返回目标：home | stickers（记录进入来源）
+  let backSource = 'icons'; // 游戏内返回时回到的来源 tab（icons | stickers | ...）
   function openLevel(lv, resume, from) {
-    backTarget = from || 'home';   // 每次进关都重置：未显式指定来源的一律返回主页
+    backSource = from || curSource;
+    // 防御：关卡对象必须带 size（id 形如 SL15-1 / N10-3 / ST25-7）；缺失时从 id 兜底，
+    // 否则 renderer 拿到 undefined 会整块棋盘与提示都不渲染
+    if (!lv.size) {
+      const m = /^[A-Z]+(\d+)-/.exec(lv.id || '');
+      lv.size = m ? Number(m[1]) : 15;
+    }
     game.level = lv;
     game.solution = NG.core.bitsToCells(lv.solution);
     game.clues = NG.core.cluesFromSolution(game.solution, lv.size);
@@ -486,11 +545,12 @@
     refresh();
     NG.storage.clearLevel(game.level.id);
   });
-  $('#btnBack').addEventListener('click', () => {
-    if (backTarget === 'stickers') renderStickers();
-    else renderHome();
-    show(backTarget);
-  });
+  function backToHome() {
+    curSource = backSource;
+    renderHome();
+    show('home');
+  }
+  $('#btnBack').addEventListener('click', backToHome);
 
   /* ---------- 胜利 ---------- */
   function win() {
@@ -514,9 +574,7 @@
   }
   $('#btnWinBack').addEventListener('click', () => {
     $('#winOverlay').classList.remove('show');
-    if (backTarget === 'stickers') renderStickers();
-    else renderHome();
-    show(backTarget);
+    backToHome();
   });
   $('#btnWinRandom').addEventListener('click', () => {
     $('#winOverlay').classList.remove('show');
@@ -617,8 +675,10 @@
     }
   }
   $('#btnStats').addEventListener('click', async () => {
-    // 统计需全量关卡：把尚未加载的规格包按需拉齐（含表情包），避免总数缺规格
+    // 统计需全量关卡：把尚未加载的规格包按需拉齐（含表情包、剪影、开源），避免总数缺规格
     await Promise.all(NG.levels.sizes().map((s) => NG.levels.ensureIcons(s))
+      .concat(NG.levels.sizes().map((s) => NG.levels.ensureSilhouettes(s)))
+      .concat(NG.levels.openLevelSizes().map((s) => NG.levels.ensureOpenLevels(s)))
       .concat([NG.levels.ensureStickers(25)]));
     renderStats(); show('stats');
   });
@@ -845,8 +905,12 @@
 
   /* ---------- 关于页 ---------- */
   async function renderAbout() {
-    // 署名汇总需要全量关卡，确保各规格图标包已加载
-    await Promise.all([5, 10, 15, 20, 25].map((s) => NG.levels.ensureIcons(s)));
+    // 署名汇总需要全量关卡，确保各规格图标/剪影/开源包已加载
+    await Promise.all([
+      ...[5, 10, 15, 20, 25].map((s) => NG.levels.ensureIcons(s)),
+      ...[5, 10, 15, 20, 25].map((s) => NG.levels.ensureSilhouettes(s)),
+      ...NG.levels.openLevelSizes().map((s) => NG.levels.ensureOpenLevels(s)),
+    ]);
     const seen = new Map();
     for (const lv of NG.levels.allLevels()) {
       const key = (lv.source || '') + '|' + (lv.author || '') + '|' + (lv.license || '');

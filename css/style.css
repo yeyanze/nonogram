@@ -96,6 +96,13 @@ button.ghost:hover { color: var(--text); }
 .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
 .tab { padding: 6px 12px; border-radius: 999px; background: transparent; }
 .tab.on { background: var(--brand); border-color: var(--brand); color: var(--surface); }
+/* 一级来源 tab（图标库/表情包/剪影图/开源关卡） */
+.source-tabs { margin-bottom: 10px; gap: 6px; }
+.source-tabs .tab { padding: 7px 13px; font-weight: 600; }
+/* 二级棋盘规格 tab */
+.sub-tabs { margin-bottom: 12px; }
+.empty-pane { padding: 56px 20px; text-align: center; color: var(--text-muted); line-height: 1.9; }
+#stickerPane .bar-credit { display: block; margin-top: 4px; text-align: left; max-width: none; }
 .level-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
