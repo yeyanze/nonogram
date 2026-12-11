@@ -553,6 +553,27 @@
   $('#btnBack').addEventListener('click', backToHome);
 
   /* ---------- 胜利 ---------- */
+  /** 当前关卡所属来源的完整列表（按 id 前缀判定，避免 backSource 与关卡来源不一致） */
+  function sourceListFor(lv) {
+    const id = lv.id || '';
+    if (/^ST/.test(id)) return NG.levels.stickerBySize(25);
+    if (/^SL/.test(id)) return NG.levels.silhouetteBySize(lv.size);
+    if (/^OL/.test(id)) return NG.levels.openLevelsBySize(lv.size);
+    return NG.levels.bySize(lv.size);
+  }
+  /** 下一关：当前来源+规格内，先往后找未完成，再从头找；null = 本组已全部完成 */
+  function nextUnfinished(lv) {
+    const list = sourceListFor(lv);
+    const i = list.findIndex((x) => x.id === lv.id);
+    if (i < 0) return null;
+    const done = (x) => { const r = NG.storage.levelState(x.id); return !!(r && r.done); };
+    for (let k = i + 1; k < list.length; k++) if (!done(list[k])) return list[k];
+    for (let k = 0; k < i; k++) if (!done(list[k])) return list[k];
+    return null;
+  }
+  let winAction = 'random';   // random | next | home
+  let winNextLevel = null;
+
   function win() {
     game.solved = true;
     game.timerRun = false;
@@ -569,6 +590,24 @@
     th.width = 144; th.height = 144;
     drawThumb(th, game.level, true);
     winThumb.appendChild(th);
+    // 按钮：随机关=再来一局；普通关=下一关（本组已全部完成则变返回列表）
+    const nextBtn = $('#btnWinRandom');
+    if (game.level.random) {
+      winAction = 'random';
+      winNextLevel = null;
+      nextBtn.textContent = '再来一局（随机）';
+    } else {
+      const nx = nextUnfinished(game.level);
+      if (nx) {
+        winAction = 'next';
+        winNextLevel = nx;
+        nextBtn.textContent = '下一关';
+      } else {
+        winAction = 'home';
+        winNextLevel = null;
+        nextBtn.textContent = '返回列表';
+      }
+    }
     $('#winOverlay').classList.add('show');
     if (NG.storage.data.settings.vibrate && navigator.vibrate) navigator.vibrate([60, 40, 60]);
   }
@@ -578,6 +617,8 @@
   });
   $('#btnWinRandom').addEventListener('click', () => {
     $('#winOverlay').classList.remove('show');
+    if (winAction === 'next' && winNextLevel) { openLevel(winNextLevel, true); return; }
+    if (winAction === 'home') { backToHome(); return; }
     const lv = NG.levels.generate(game.level.size);
     if (lv) openLevel(lv, false);
   });
